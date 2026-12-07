@@ -1,0 +1,33 @@
+{
+  "claims": {
+    "6c662c57-ac35-4296-803b-4cb1aa0fecab": {
+      "userId": "1210751095614476291",
+      "username": "raenoreal",
+      "email": "spamacc111122112@gmail.com",
+      "claimedAt": "2026-10-17T16:59:23.455Z"
+    }
+  },
+  "processedMessages": {},
+  "userOrders": {
+    "1210751095614476291": [
+      "6c662c57-ac35-4296-803b-4cb1aa0fecab"
+    ]
+  },
+  "liveStockMonitors": [
+    {
+      "guildId": "1553763969162936492",
+      "channelId": "1553763969796149343",
+      "messageId": "1561062935697301742",
+      "createdAt": "2026-10-17T17:06:49.419Z",
+      "updatedAt": "2026-12-05T16:45:54.323Z"
+    },
+    {
+      "guildId": "1243961214720020651",
+      "channelId": "1561064348707856404",
+      "messageId": "1561064452676390920",
+      "createdAt": "2026-10-17T17:12:51.231Z",
+      "updatedAt": "2026-12-05T16:45:54.905Z"
+    }
+  ],
+  "lastBackup": "2026-12-05T16:45:54.905Z"
+}

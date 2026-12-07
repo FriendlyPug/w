@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Komerza Bot Web Panel — elirakeys.xyz</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" type="image/webp" href="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp">
+  <!-- Auth Guard: executes immediately before rendering -->
+  <script src="/js/auth.js"></script>
+</head>
+<body>
+  <!-- Ambient background glow elements -->
+  <div class="ambient-glow glow-1"></div>
+  <div class="ambient-glow glow-2"></div>
+  <div class="ambient-glow glow-3"></div>
+
+  <div class="app-container">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <img src="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp" alt="Bot Logo" class="sidebar-logo" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+        <div class="sidebar-header-text">
+          <h2>Komerza Bot</h2>
+          <p>elirakeys.xyz Panel</p>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-title">Core Operations</div>
+        <a class="nav-item active" data-tab="tab-overview" id="nav-overview">
+          <span class="nav-icon">📊</span>
+          <span>Overview</span>
+        </a>
+        <a class="nav-item" data-tab="tab-orders" id="nav-orders">
+          <span class="nav-icon">📦</span>
+          <span>Store & Orders</span>
+        </a>
+        <a class="nav-item" data-tab="tab-claims" id="nav-claims">
+          <span class="nav-icon">🎟️</span>
+          <span>Claims Registry</span>
+          <span class="nav-badge" id="badge-claims-count">0</span>
+        </a>
+        <a class="nav-item" data-tab="tab-products" id="nav-products">
+          <span class="nav-icon">🛍️</span>
+          <span>Products & Stock</span>
+        </a>
+        <a class="nav-item" data-tab="tab-store-setup" id="nav-store-setup">
+          <span class="nav-icon">🏪</span>
+          <span>Connect Store</span>
+        </a>
+
+        <div class="nav-section-title">Discord Management</div>
+        <a class="nav-item" data-tab="tab-broadcaster" id="nav-broadcaster">
+          <span class="nav-icon">📢</span>
+          <span>Embed Broadcaster</span>
+        </a>
+        <a class="nav-item" data-tab="tab-bot-control" id="nav-bot-control">
+          <span class="nav-icon">🤖</span>
+          <span>Bot Controls</span>
+        </a>
+        <a class="nav-item" data-tab="tab-roles" id="nav-roles">
+          <span class="nav-icon">🛡️</span>
+          <span>Role Manager</span>
+        </a>
+
+        <div class="nav-section-title">Diagnostics & Logs</div>
+        <a class="nav-item" data-tab="tab-uptime" id="nav-uptime">
+          <span class="nav-icon">🌐</span>
+          <span>Uptime Diagnostics</span>
+        </a>
+        <a class="nav-item" data-tab="tab-logs" id="nav-logs">
+          <span class="nav-icon">📝</span>
+          <span>Activity & Webhooks</span>
+        </a>
+        <a class="nav-item" data-tab="tab-config" id="nav-config">
+          <span class="nav-icon">⚙️</span>
+          <span>Bot Configuration</span>
+        </a>
+      </nav>
+
+      <!-- Sidebar Footer (Authenticated User Profile & Logout) -->
+      <div class="sidebar-footer">
+        <div class="user-profile-chip">
+          <img id="user-avatar" src="https://cdn.discordapp.com/embed/avatars/0.png" alt="Avatar" class="user-avatar">
+          <div class="user-details">
+            <div id="user-name" class="user-name">Loading...</div>
+            <span id="user-role-badge" class="user-role-badge role-support">Support</span>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn-icon-logout" title="Sign Out" onclick="window.logout()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- Top Sticky Navigation Header -->
+      <header class="top-header">
+        <div class="header-left">
+          <h1 id="current-view-title" class="view-title">Dashboard Overview</h1>
+        </div>
+        <div class="header-right">
+          <!-- Active Store Selector -->
+          <div class="store-switcher-pill" title="Filter web panel data by connected Komerza store">
+            <span>🏪</span>
+            <select id="active-store-select" class="store-select-dropdown" aria-label="Select Store Context">
+              <option value="">elirakeys.xyz (Flagship)</option>
+            </select>
+          </div>
+
+          <div class="live-indicator">
+            <span id="status-pulse" class="pulse-dot"></span>
+            <span id="header-bot-status">Bot Online &bull; Ping: --ms</span>
+          </div>
+          <button id="quick-stock-sync-btn" class="btn btn-secondary btn-sm" title="Refresh Live Stock Monitors">
+            <span>🔄 Sync Stock</span>
+          </button>
+          <button id="quick-cmd-sync-btn" class="btn btn-primary btn-sm" title="Re-sync Slash Commands with Discord">
+            <span>⚡ Sync Commands</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Views Container -->
+      <main class="view-body">
+        
+        <!-- ========================================== -->
+        <!-- TAB 1: OVERVIEW & SYSTEM METRICS -->
+        <!-- ========================================== -->
+        <section id="tab-overview" class="tab-content active">
+          <!-- 4 KPI Summary Cards -->
+          <div class="metrics-grid">
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Gateway Ping</span>
+                <span class="metric-icon-wrap">⚡</span>
+              </div>
+              <div class="metric-value" id="stat-ping">-- ms</div>
+              <div class="metric-sub good" id="stat-ping-label">Connected to Discord</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Bot Uptime</span>
+                <span class="metric-icon-wrap">⏱️</span>
+              </div>
+              <div class="metric-value" id="stat-uptime">--</div>
+              <div class="metric-sub" id="stat-uptime-label">Node Process</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Order Claims</span>
+                <span class="metric-icon-wrap">🎟️</span>
+              </div>
+              <div class="metric-value" id="stat-claims">--</div>
+              <div class="metric-sub good" id="stat-claims-label">Verified in Database</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Live Stock Monitors</span>
+                <span class="metric-icon-wrap">📡</span>
+              </div>
+              <div class="metric-value" id="stat-monitors">--</div>
+              <div class="metric-sub" id="stat-monitors-label">Active Discord Channels</div>
+            </div>
+          </div>
+
+          <!-- Overview Details: Server Info + Recent Webhooks -->
+          <div class="two-col-grid">
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Store & Bot Environment</h3>
+                <span class="badge badge-success" id="overview-env-badge">Active</span>
+              </div>
+              <div class="card-body">
+                <table class="data-table">
+                  <tbody>
+                    <tr>
+                      <td style="width: 40%; color: var(--text-muted);">Website Target</td>
+                      <td><a href="https://elirakeys.xyz" target="_blank" style="color: var(--accent-emerald); text-decoration: none;">elirakeys.xyz ↗</a></td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Website Status</td>
+                      <td><span id="overview-web-status" class="badge badge-success">Checking...</span></td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Discord Servers</td>
+                      <td id="overview-guilds-count">-- Guilds</td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Cached Members</td>
+                      <td id="overview-members-count">-- Users</td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">RAM Consumption</td>
+                      <td id="overview-ram">-- MB RSS</td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Database Engine</td>
+                      <td id="overview-db-engine">SQLite</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Live Webhook & Activity Feed</h3>
+                <button class="btn btn-secondary btn-sm" onclick="app.refreshOverviewLogs()">Refresh</button>
+              </div>
+              <div class="card-body">
+                <div class="activity-list" id="overview-activity-feed">
+                  <div class="activity-item">
+                    <span class="activity-icon">⏳</span>
+                    <div class="activity-details">
+                      <div class="activity-text">Loading live activity feed...</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: STORE & ORDER OPERATIONS -->
+        <!-- ========================================== -->
+        <section id="tab-orders" class="tab-content">
+          <div class="glass-panel" style="margin-bottom: 24px;">
+            <div class="card-header">
+              <h3>Order Lookup & Actions</h3>
+              <span class="badge badge-slate">Komerza API</span>
+            </div>
+            <div class="card-body">
+              <form id="order-search-form" style="display: flex; gap: 12px; margin-bottom: 20px;">
+                <input type="text" id="order-search-input" class="form-control" placeholder="Search by Order ID (UUID) or Buyer Email..." style="flex: 1;">
+                <button type="submit" class="btn btn-emerald" id="order-search-btn">
+                  <span>Search Order</span>
+                </button>
+              </form>
+
+              <!-- Single Order Details Card -->
+              <div id="order-lookup-result" style="display: none; background: rgba(10, 16, 12, 0.7); border: 1px solid var(--border-glass); border-radius: var(--radius-md); padding: 20px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
+                  <div>
+                    <h4 id="order-card-id" style="font-size: 16px; color: #ffffff; margin-bottom: 4px;">Order #...</h4>
+                    <span id="order-card-email" style="font-size: 13px; color: var(--text-muted);">buyer@example.com</span>
+                  </div>
+                  <span id="order-card-status" class="badge badge-success">Completed</span>
+                </div>
+
+                <div class="two-col-grid" style="margin-bottom: 18px;">
+                  <div>
+                    <p style="font-size: 12px; color: var(--text-muted);">Total Paid</p>
+                    <p id="order-card-price" style="font-size: 20px; font-weight: 800; color: var(--accent-emerald);">$0.00</p>
+                  </div>
+                  <div>
+                    <p style="font-size: 12px; color: var(--text-muted);">Payment Gateway</p>
+                    <p id="order-card-gateway" style="font-size: 14px; font-weight: 600; color: #ffffff;">Stripe / Crypto</p>
+                  </div>
+                </div>
+
+                <!-- Order Action Buttons -->
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(62, 83, 65, 0.2); padding-top: 16px;">
+                  <button id="order-action-deliver" class="btn btn-emerald btn-sm">
+                    <span>🚀 Force Deliver Order</span>
+                  </button>
+                  <button id="order-action-refund" class="btn btn-danger btn-sm owner-only">
+                    <span>⚠️ Refund Order (Owner Only)</span>
+                  </button>
+                  <button id="order-action-grant-role" class="btn btn-secondary btn-sm">
+                    <span>🎖️ Grant Customer Role</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Store Orders Table -->
+          <div class="glass-panel">
+            <div class="card-header">
+              <h3>Recent Store Orders</h3>
+              <button class="btn btn-secondary btn-sm" onclick="app.loadRecentOrders()">Refresh Orders</button>
+            </div>
+            <div class="card-body" style="padding: 0;">
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Order ID</th>
+                      <th>Customer Email</th>
+                      <th>Total</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="orders-table-body">
+                    <tr>
+                      <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">Loading store orders...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 3: ORDER CLAIMS REGISTRY -->
+        <!-- ========================================== -->
+        <section id="tab-claims" class="tab-content">
+          <div class="glass-panel">
+            <div class="card-header">
+              <div>
+                <h3>Order Claims Database</h3>
+                <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Records of buyers who claimed their Discord Customer Role via <code>/claim_role</code></p>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="app.loadClaims()">Refresh Claims</button>
+            </div>
+            <div class="card-body">
+              <input type="text" id="claims-search-input" class="form-control" placeholder="Filter claims by Order ID, User ID, or tag..." style="margin-bottom: 16px;">
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Order ID</th>
+                      <th>Discord User</th>
+                      <th>Discord ID</th>
+                      <th>Customer Email</th>
+                      <th>Claimed Date</th>
+                      <th class="owner-only">Manage</th>
+                    </tr>
+                  </thead>
+                  <tbody id="claims-table-body">
+                    <tr>
+                      <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">Loading claims registry...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 4: PRODUCTS & LIVE STOCK MONITORS -->
+        <!-- ========================================== -->
+        <section id="tab-products" class="tab-content">
+          <!-- Live Stock Monitors Controller -->
+          <div class="glass-panel" style="margin-bottom: 28px;">
+            <div class="card-header">
+              <div>
+                <h3>Discord Live Stock Displays</h3>
+                <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Auto-updating product stock messages active in Discord channels</p>
+              </div>
+              <div style="display: flex; gap: 10px;">
+                <button class="btn btn-emerald btn-sm" onclick="app.openNewMonitorModal()">
+                  <span>➕ Deploy New Monitor</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="app.syncAllStockMonitors()">
+                  <span>🔄 Refresh All Now</span>
+                </button>
+              </div>
+            </div>
+            <div class="card-body" style="padding: 0;">
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Monitor ID</th>
+                      <th>Channel ID</th>
+                      <th>Message ID</th>
+                      <th>Last Updated</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="monitors-table-body">
+                    <tr>
+                      <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">Loading live stock monitors...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Product Catalog Grid -->
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+            <h3 style="font-size: 18px; font-weight: 700; color: #ffffff;">Storefront Inventory (<span id="products-count-label">0</span> Products)</h3>
+            <button class="btn btn-secondary btn-sm" onclick="app.loadProducts()">Refresh Products</button>
+          </div>
+          <div class="products-grid" id="products-catalog-grid">
+            <!-- Dynamically populated product cards -->
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 5: EMBED & ANNOUNCEMENT BROADCASTER -->
+        <!-- ========================================== -->
+        <section id="tab-broadcaster" class="tab-content">
+          <div class="embed-builder-layout">
+            <!-- Form Column -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Discord Embed Composer</h3>
+                <span class="badge badge-success">WYSIWYG</span>
+              </div>
+              <div class="card-body">
+                <form id="embed-composer-form">
+                  <div class="form-group">
+                    <label class="form-label" for="embed-channel-select">Target Discord Channel</label>
+                    <select id="embed-channel-select" class="form-control" required>
+                      <option value="">Select a text channel...</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="embed-mention-select">Audience Ping</label>
+                    <select id="embed-mention-select" class="form-control">
+                      <option value="none">No ping</option>
+                      <option value="here">@here</option>
+                      <option value="everyone">@everyone</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="embed-title-input">Embed Title</label>
+                    <input type="text" id="embed-title-input" class="form-control" placeholder="Announcement Title..." value="Store Update &bull; elirakeys.xyz">
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="embed-desc-input">Embed Description (Markdown supported)</label>
+                    <textarea id="embed-desc-input" class="form-control" placeholder="Write your announcement or message here...">We have restocked new digital keys and products! Visit elirakeys.xyz to browse our latest inventory.</textarea>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label">Accent Theme Color</label>
+                    <div class="color-palette-picker">
+                      <div class="color-swatch active" style="background: #3e5341;" data-color="#3e5341" title="Seattle Moss (Default)"></div>
+                      <div class="color-swatch" style="background: #4ade80;" data-color="#4ade80" title="Emerald Glow"></div>
+                      <div class="color-swatch" style="background: #f59e0b;" data-color="#f59e0b" title="Amber Flame"></div>
+                      <div class="color-swatch" style="background: #ef4444;" data-color="#ef4444" title="Blood Rust"></div>
+                      <div class="color-swatch" style="background: #5865F2;" data-color="#5865F2" title="Discord Blurple"></div>
+                    </div>
+                  </div>
+
+                  <div class="two-col-grid" style="margin-bottom: 0;">
+                    <div class="form-group">
+                      <label class="form-label" for="embed-thumb-input">Thumbnail URL (Optional)</label>
+                      <input type="url" id="embed-thumb-input" class="form-control" placeholder="https://..." value="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="embed-img-input">Image Banner URL (Optional)</label>
+                      <input type="url" id="embed-img-input" class="form-control" placeholder="https://...">
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="embed-footer-input">Footer Note</label>
+                    <input type="text" id="embed-footer-input" class="form-control" placeholder="Custom footer..." value="elirakeys.xyz &bull; Official Store Bot">
+                  </div>
+
+                  <button type="submit" class="btn btn-emerald btn-lg" id="send-embed-btn" style="margin-top: 12px;">
+                    <span>🚀 Broadcast to Discord</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Live Discord Preview Box -->
+            <div>
+              <div class="card-header glass-panel" style="border-radius: var(--radius-md) var(--radius-md) 0 0; border-bottom: none;">
+                <h3>Live Discord Preview</h3>
+                <span class="badge badge-slate">Real-time</span>
+              </div>
+              <div class="discord-preview-box">
+                <div class="discord-user-header">
+                  <img src="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp" alt="Bot Avatar" class="discord-bot-avatar" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                  <div>
+                    <span class="discord-bot-name">
+                      Komerza Bot <span class="bot-tag">BOT</span>
+                    </span>
+                    <span class="discord-time">Today at 8:00 PM</span>
+                  </div>
+                </div>
+
+                <div id="preview-mention-text" style="color: #c9cdfb; font-size: 13px; margin-bottom: 6px; display: none;"></div>
+
+                <div class="discord-embed-card" id="preview-embed-card">
+                  <img id="preview-thumb-img" src="" alt="Thumbnail" class="preview-embed-thumb" style="display: none;">
+                  <div class="preview-embed-title" id="preview-title">Store Update &bull; elirakeys.xyz</div>
+                  <div class="preview-embed-desc" id="preview-desc">We have restocked new digital keys and products! Visit elirakeys.xyz to browse our latest inventory.</div>
+                  <img id="preview-banner-img" src="" alt="Banner" class="preview-embed-img" style="display: none;">
+                  <div class="preview-embed-footer" id="preview-footer">
+                    <span>elirakeys.xyz &bull; Official Store Bot</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 6: BOT REMOTE CONTROLS -->
+        <!-- ========================================== -->
+        <section id="tab-bot-control" class="tab-content">
+          <div class="two-col-grid">
+            <!-- Presence & Activity Modifier -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Bot Status & Activity</h3>
+                <span class="badge badge-success">Online</span>
+              </div>
+              <div class="card-body">
+                <form id="bot-presence-form">
+                  <div class="form-group">
+                    <label class="form-label" for="presence-status-select">Online Status Mode</label>
+                    <select id="presence-status-select" class="form-control">
+                      <option value="online">🟢 Online</option>
+                      <option value="idle">🌙 Idle</option>
+                      <option value="dnd">⛔ Do Not Disturb</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="presence-type-select">Activity Type</label>
+                    <select id="presence-type-select" class="form-control">
+                      <option value="WATCHING">Watching</option>
+                      <option value="PLAYING">Playing</option>
+                      <option value="LISTENING">Listening to</option>
+                      <option value="COMPETING">Competing in</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="presence-name-input">Status Activity Text</label>
+                    <input type="text" id="presence-name-input" class="form-control" placeholder="e.g. elirakeys.xyz | by raeno" value="elirakeys.xyz | by raeno">
+                  </div>
+
+                  <button type="submit" class="btn btn-emerald" id="save-presence-btn">
+                    <span>Update Bot Presence</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Slash Command Synchronization -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Slash Commands Synchronization</h3>
+                <span class="badge badge-slate" id="commands-count-badge">-- Commands</span>
+              </div>
+              <div class="card-body">
+                <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5; margin-bottom: 20px;">
+                  Force re-registers all slash commands (<code>/stock</code>, <code>/claim_role</code>, <code>/order_status</code>, <code>/admin_order</code>, etc.) directly with Discord's REST API.
+                </p>
+
+                <div style="display: flex; flex-direction: column; gap: 12px;">
+                  <button id="sync-guild-cmd-btn" class="btn btn-primary">
+                    <span>⚡ Instant Guild Re-sync (Primary Server)</span>
+                  </button>
+                  <button id="sync-global-cmd-btn" class="btn btn-secondary owner-only">
+                    <span>🌐 Global Discord Re-sync (All Guilds)</span>
+                  </button>
+                </div>
+
+                <div id="sync-cmd-result" style="margin-top: 18px; display: none;" class="alert-container alert-warning">
+                  <!-- Result feedback -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 7: ROLE MANAGEMENT -->
+        <!-- ========================================== -->
+        <section id="tab-roles" class="tab-content">
+          <div class="two-col-grid">
+            <!-- Grant / Revoke Tool -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Assign or Revoke Role</h3>
+                <span class="badge badge-success">Live Discord Sync</span>
+              </div>
+              <div class="card-body">
+                <form id="role-action-form">
+                  <div class="form-group">
+                    <label class="form-label" for="role-user-id">Discord User ID (Snowflake)</label>
+                    <input type="text" id="role-user-id" class="form-control font-mono" placeholder="e.g. 1210751095614476291" required>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="role-type-select">Role Target</label>
+                    <select id="role-type-select" class="form-control">
+                      <option value="customer">🎖️ Verified Customer Role</option>
+                      <option value="support" class="owner-only">🛡️ Support Staff Role (Owner Only)</option>
+                    </select>
+                  </div>
+
+                  <div style="display: flex; gap: 12px; margin-top: 20px;">
+                    <button type="button" class="btn btn-emerald" id="btn-grant-role" style="flex: 1;">
+                      <span>Grant Role</span>
+                    </button>
+                    <button type="button" class="btn btn-danger" id="btn-revoke-role" style="flex: 1;">
+                      <span>Revoke Role</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- Server Staff Members Card -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Current Staff & Owners</h3>
+                <button class="btn btn-secondary btn-sm" onclick="app.loadStaffMembers()">Refresh Staff</button>
+              </div>
+              <div class="card-body" style="padding: 0;">
+                <div class="table-responsive">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>User</th>
+                        <th>User ID</th>
+                        <th>Role Badge</th>
+                      </tr>
+                    </thead>
+                    <tbody id="staff-table-body">
+                      <tr>
+                        <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 20px;">Loading staff list...</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 8: UPTIME & INFRASTRUCTURE -->
+        <!-- ========================================== -->
+        <section id="tab-uptime" class="tab-content">
+          <div class="metrics-grid">
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Target URL</span>
+                <span class="metric-icon-wrap">🌐</span>
+              </div>
+              <div class="metric-value" style="font-size: 20px;" id="uptime-card-url">elirakeys.xyz</div>
+              <div class="metric-sub good" id="uptime-card-sub">Active Monitor</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Last Probe Latency</span>
+                <span class="metric-icon-wrap">⚡</span>
+              </div>
+              <div class="metric-value" id="uptime-card-latency">-- ms</div>
+              <div class="metric-sub" id="uptime-card-status">Checking...</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+              <div class="metric-header">
+                <span class="metric-title">Consecutive Failures</span>
+                <span class="metric-icon-wrap">🛡️</span>
+              </div>
+              <div class="metric-value" id="uptime-card-failures">0</div>
+              <div class="metric-sub good">0 Incidents</div>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="card-header">
+              <h3>Live Website Health Probe</h3>
+              <button class="btn btn-emerald btn-sm" id="btn-probe-now" onclick="app.probeWebsite()">
+                <span>⚡ Test Website Health Now</span>
+              </button>
+            </div>
+            <div class="card-body">
+              <div id="probe-details-container" style="background: rgba(10, 15, 12, 0.7); border: 1px solid var(--border-glass); border-radius: var(--radius-md); padding: 20px;">
+                <p style="font-size: 13px; color: var(--text-muted);">Click <strong>Test Website Health Now</strong> to perform a direct HTTP probe against <code>https://elirakeys.xyz</code> and inspect HTTP response headers and Cloudflare edge status.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 9: LIVE AUDIT & WEBHOOK LOGS -->
+        <!-- ========================================== -->
+        <section id="tab-logs" class="tab-content">
+          <div class="glass-panel">
+            <div class="card-header">
+              <h3>System Activity & Webhook Feed</h3>
+              <div style="display: flex; gap: 8px;">
+                <select id="logs-filter-select" class="form-control" style="width: 140px; padding: 6px 10px;" onchange="app.filterLogs(this.value)">
+                  <option value="">All Events</option>
+                  <option value="webhook">Webhooks</option>
+                  <option value="auth">Auth & Logins</option>
+                  <option value="role">Role Changes</option>
+                  <option value="order">Orders</option>
+                  <option value="bot">Bot Controls</option>
+                </select>
+                <button class="btn btn-secondary btn-sm" onclick="app.loadAuditLogs()">Refresh Logs</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="activity-list" id="audit-logs-container">
+                <div class="activity-item">
+                  <span class="activity-icon">⏳</span>
+                  <div class="activity-details">
+                    <div class="activity-text">Loading event logs...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB: CONNECT YOUR KOMERZA STORE (MULTI-TENANT) -->
+        <!-- ========================================== -->
+        <section id="tab-store-setup" class="tab-content">
+          <!-- Live Store Connection Status Banner -->
+          <div id="store-test-result-box" class="store-status-card" style="display: none;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span id="store-test-icon" style="font-size: 18px;">✅</span>
+                <strong id="store-test-title" style="color: #ffffff; font-size: 15px;">Store Connection Status</strong>
+              </div>
+              <p id="store-test-desc" style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">Verified Komerza API credentials.</p>
+            </div>
+            <div id="store-test-meta" style="text-align: right; font-size: 12px; color: var(--text-muted);">
+              <div>Store: <strong id="store-test-name" style="color: var(--accent-emerald);">elirakeys.xyz</strong></div>
+              <div>Live Products: <strong id="store-test-count" style="color: #ffffff;">0</strong> &bull; Latency: <strong id="store-test-ping" style="color: #ffffff;">0ms</strong></div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <!-- Left Column: Store Configuration Form -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <div>
+                  <h3>Connect Komerza Store</h3>
+                  <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Link any Komerza store to a Discord server with full bot commands</p>
+                </div>
+                <span class="store-brand-badge">Multi-Store</span>
+              </div>
+              <div class="card-body">
+                <form id="store-config-form" onsubmit="event.preventDefault();">
+                  <div class="form-group">
+                    <label class="form-label" for="setup-guild-select">Target Discord Server</label>
+                    <select id="setup-guild-select" class="form-control" required>
+                      <option value="">Loading joined servers...</option>
+                    </select>
+                    <span style="font-size: 11px; color: var(--text-subtle); margin-top: 4px; display: block;">Select which Discord guild to attach this Komerza storefront to.</span>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="setup-store-id">Komerza Store ID (UUID) *</label>
+                    <input type="text" id="setup-store-id" class="form-control font-mono" placeholder="e.g. 364bba9c-3144-4b71-87c3-fa9502d13da9" required>
+                    <span style="font-size: 11px; color: var(--text-subtle); margin-top: 4px; display: block;">Found in your Komerza store URL or dashboard settings.</span>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="setup-api-key">Komerza API Secret Key</label>
+                    <input type="password" id="setup-api-key" class="form-control font-mono" placeholder="kmz_live_... (leave empty to use global master key)">
+                  </div>
+
+                  <div class="two-col-grid" style="gap: 14px; margin-bottom: 0;">
+                    <div class="form-group">
+                      <label class="form-label" for="setup-store-name">Store Brand Name</label>
+                      <input type="text" id="setup-store-name" class="form-control" placeholder="e.g. Alpha Keys or Elira Store">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="setup-store-url">Storefront Website URL</label>
+                      <input type="url" id="setup-store-url" class="form-control font-mono" placeholder="https://elirakeys.xyz">
+                    </div>
+                  </div>
+
+                  <div class="two-col-grid" style="gap: 14px; margin-bottom: 0;">
+                    <div class="form-group">
+                      <label class="form-label" for="setup-customer-role">Customer Role ID</label>
+                      <input type="text" id="setup-customer-role" class="form-control font-mono" placeholder="Discord Role ID (auto-granted on purchase)">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="setup-webhook-secret">Webhook Secret</label>
+                      <input type="password" id="setup-webhook-secret" class="form-control font-mono" placeholder="Secret for HMAC verification">
+                    </div>
+                  </div>
+
+                  <div style="display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap;">
+                    <button type="button" id="btn-test-store" class="btn btn-secondary">
+                      <span>🔌 Test Connection</span>
+                    </button>
+                    <button type="button" id="btn-save-store" class="btn btn-emerald">
+                      <span>💾 Save Store Connection</span>
+                    </button>
+                    <button type="button" id="btn-reset-store" class="btn btn-danger owner-only" title="Reset server to default Elira flagship store">
+                      <span>Reset to Default</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- Right Column: How it Works & Setup Guide -->
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Multi-Store Architecture Guide</h3>
+                <span class="badge badge-success">Elira Branded</span>
+              </div>
+              <div class="card-body" style="font-size: 13px; line-height: 1.6; color: var(--text-muted);">
+                <p style="margin-bottom: 12px;"><strong style="color: #ffffff;">How Multi-Store Works:</strong></p>
+                <ul style="padding-left: 20px; margin-bottom: 16px;">
+                  <li><strong>Universal Usage:</strong> Anyone can invite this bot to their Discord server and link their own Komerza storefront!</li>
+                  <li><strong>Per-Server Isolation:</strong> Commands like <code>/products</code>, <code>/stock</code>, <code>/order_status</code>, and <code>/claim_role</code> will automatically query the server's connected store.</li>
+                  <li><strong>Flagship Default:</strong> Servers without custom store settings automatically inherit the flagship <strong>elirakeys.xyz</strong> catalog and Seattle Moss styling.</li>
+                  <li><strong>Web Panel Switcher:</strong> Switch between stores instantly using the active store dropdown at the top of the dashboard.</li>
+                </ul>
+
+                <p style="margin-bottom: 8px;"><strong style="color: #ffffff;">Komerza Webhook Setup:</strong></p>
+                <ol style="padding-left: 20px; margin-bottom: 16px;">
+                  <li>In your Komerza dashboard, go to <strong>Settings &rarr; Webhooks</strong>.</li>
+                  <li>Add Webhook URL:
+                    <div style="background: rgba(0,0,0,0.4); padding: 8px 10px; border-radius: 6px; margin: 6px 0; font-family: monospace; color: var(--accent-emerald);" id="webhook-example-url">
+                      http://localhost:3000/webhook
+                    </div>
+                  </li>
+                  <li>Subscribe to <code>order.completed</code> and <code>order.delivered</code>.</li>
+                  <li>When orders complete, the bot automatically verifies the purchase and grants the Customer Role!</li>
+                </ol>
+
+                <p style="margin-bottom: 8px;"><strong style="color: #ffffff;">Slash Command Setup:</strong></p>
+                <p>Server admins can also link their store directly from Discord by typing:</p>
+                <div style="background: rgba(0,0,0,0.4); padding: 8px 10px; border-radius: 6px; margin-top: 6px; font-family: monospace; color: #ffffff;">
+                  /store_setup store_id:UUID api_key:KEY store_url:URL customer_role:@Customer
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 10: BOT CONFIGURATION & GUIDE -->
+        <!-- ========================================== -->
+        <section id="tab-config" class="tab-content">
+          <div class="two-col-grid">
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Active Bot Settings</h3>
+                <span class="badge badge-success">Loaded</span>
+              </div>
+              <div class="card-body">
+                <table class="data-table">
+                  <tbody>
+                    <tr>
+                      <td style="color: var(--text-muted);">Bot Client ID</td>
+                      <td><code id="cfg-client-id">--</code></td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Bot Owner ID</td>
+                      <td><code id="cfg-owner-id">--</code></td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Support Role ID</td>
+                      <td><code id="cfg-support-role">--</code></td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">Web Panel Port</td>
+                      <td><code id="cfg-port">3000</code></td>
+                    </tr>
+                    <tr>
+                      <td style="color: var(--text-muted);">OAuth Callback URL</td>
+                      <td><code id="cfg-callback-url">--</code></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="glass-panel">
+              <div class="card-header">
+                <h3>Setup & Slash Commands Cheatsheet</h3>
+              </div>
+              <div class="card-body" style="font-size: 13px; line-height: 1.6; color: var(--text-muted);">
+                <p style="margin-bottom: 12px;"><strong style="color: #ffffff;">Discord Developer Portal Setup:</strong></p>
+                <ol style="padding-left: 20px; margin-bottom: 16px;">
+                  <li>Go to <a href="https://discord.com/developers/applications" target="_blank" style="color: var(--accent-emerald);">Discord Developer Portal</a> &bull; OAuth2 &bull; General.</li>
+                  <li>Add Redirect URL: <code id="guide-callback-url">http://localhost:3000/api/auth/callback</code></li>
+                  <li>Copy <strong>Client Secret</strong> and paste it as <code>CLIENT_SECRET</code> in your <code>.env</code> file.</li>
+                </ol>
+
+                <p style="margin-bottom: 8px;"><strong style="color: #ffffff;">Primary Slash Commands:</strong></p>
+                <ul style="padding-left: 20px;">
+                  <li><code>/claim_role &lt;order_id&gt;</code> &mdash; Buyer automated role claim</li>
+                  <li><code>/stock &lt;channel&gt;</code> &mdash; Deploy live updating stock board</li>
+                  <li><code>/order_status &lt;order_id&gt;</code> &mdash; Customer order tracker</li>
+                  <li><code>/admin_order &lt;order_id&gt;</code> &mdash; Staff order inspect & actions</li>
+                  <li><code>/admin_sync</code> &mdash; Force reload slash commands</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- App Client Logic -->
+  <script src="/js/app.js"></script>
+</body>
+</html>
