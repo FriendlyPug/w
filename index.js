@@ -18,7 +18,8 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers, // Required for managing roles, fetching members, and welcome messages
     GatewayIntentBits.GuildPresences, // Required for live Discord user status & activity tracking
-    GatewayIntentBits.GuildMessages
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildVoiceStates // Required for joining voice channels and playing Spotify playlists
   ]
 });
 
