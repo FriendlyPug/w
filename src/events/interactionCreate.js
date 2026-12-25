@@ -1,6 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { createErrorEmbed, createProductEmbed, extractProductInfo } = require('../utils/embeds');
 const stockService = require('../services/stockService');
+const ticketService = require('../services/ticketService');
 const komerzaClient = require('../api/komerzaClient');
 const config = require('../../config');
 const { hasAdminAccess } = require('../utils/permissions');
@@ -8,8 +9,96 @@ const { hasAdminAccess } = require('../utils/permissions');
 module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
+    // 0. Handle Ticket Modal Submissions
+    if (interaction.isModalSubmit()) {
+      if (interaction.customId.startsWith('ticket_modal_')) {
+        const typeKey = interaction.customId.replace('ticket_modal_', '');
+        const reason = interaction.fields.getTextInputValue('ticket_reason').trim();
+        let orderId = '';
+        try {
+          orderId = interaction.fields.getTextInputValue('ticket_order_id')?.trim() || '';
+        } catch {
+          // Optional field not present for non-order modals
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+        try {
+          await ticketService.createTicketChannel(interaction, typeKey, reason, orderId);
+        } catch (err) {
+          console.error('[Ticket Modal] Error creating ticket channel:', err);
+          await interaction.editReply({
+            embeds: [createErrorEmbed('Ticket Error', 'Could not create ticket channel. Please check that the bot has Manage Channels permission.')]
+          }).catch(() => {});
+        }
+        return;
+      }
+    }
+
     // 1. Handle Button interactions
     if (interaction.isButton()) {
+      // Ticket Panel Open Buttons -> Show modal
+      if (interaction.customId.startsWith('ticket_open_')) {
+        const typeKey = interaction.customId.replace('ticket_open_', '');
+        const modal = ticketService.buildOpenModal(typeKey);
+        await interaction.showModal(modal);
+        return;
+      }
+
+      // Ticket Claim Button
+      if (interaction.customId === 'ticket_claim') {
+        await ticketService.claimTicket(interaction);
+        return;
+      }
+
+      // Ticket Close Button -> Ask for confirmation
+      if (interaction.customId === 'ticket_close') {
+        const ticket = ticketService.getTicket(interaction.channelId);
+        if (!ticket) {
+          return interaction.reply({
+            embeds: [createErrorEmbed('Not a Ticket', 'This button can only be used inside a ticket channel.')],
+            ephemeral: true
+          });
+        }
+        const canClose =
+          interaction.user.id === ticket.userId ||
+          ticketService.isStaff(interaction.member, interaction.guild, interaction.user.id);
+        if (!canClose) {
+          return interaction.reply({
+            embeds: [createErrorEmbed('Access Denied', 'Only the ticket creator or Support Staff can close this ticket.')],
+            ephemeral: true
+          });
+        }
+
+        const confirmRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId('ticket_close_confirm')
+            .setLabel('Confirm Close')
+            .setStyle(ButtonStyle.Danger)
+            .setEmoji('✅'),
+          new ButtonBuilder()
+            .setCustomId('ticket_close_cancel')
+            .setLabel('Cancel')
+            .setStyle(ButtonStyle.Secondary)
+            .setEmoji('✖️')
+        );
+        return interaction.reply({
+          content: 'Are you sure you want to close and delete this ticket?',
+          components: [confirmRow],
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId === 'ticket_close_confirm') {
+        await interaction.update({ content: '🔒 Closing ticket...', components: [] });
+        await ticketService.closeTicket(interaction.channel, interaction.user, 'Closed via ticket button');
+        return;
+      }
+
+      if (interaction.customId === 'ticket_close_cancel') {
+        await interaction.update({ content: 'Cancelled closing this ticket.', components: [] });
+        return;
+      }
+
       if (interaction.customId === 'stock_live_refresh') {
         try {
           await interaction.deferReply({ ephemeral: true });

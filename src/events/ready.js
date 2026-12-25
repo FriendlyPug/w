@@ -3,6 +3,7 @@ const config = require('../../config');
 const uptimeService = require('../services/uptimeService');
 const stockService = require('../services/stockService');
 const userStatusService = require('../services/userStatusService');
+const ticketService = require('../services/ticketService');
 
 module.exports = {
   name: Events.ClientReady,
@@ -35,5 +36,8 @@ module.exports = {
 
     // Start live Discord user status monitor (Default: 1097946900147212428)
     userStatusService.start(client);
+
+    // Ensure ticket creation panel embed is posted in channel 1243966146558820412
+    await ticketService.ensurePanelPosted(client, config.TICKET_PANEL_CHANNEL_ID);
   }
 };

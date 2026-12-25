@@ -1,16 +1,8 @@
 const { Client, Collection, GatewayIntentBits } = require('discord.js');
-const { DefaultWebSocketManagerOptions } = require('@discordjs/ws');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 const { startWebhookServer } = require('./src/services/webhookServer');
-
-// Configure Discord Gateway Identify properties so Discord displays the iOS mobile status icon
-DefaultWebSocketManagerOptions.identifyProperties = {
-  browser: 'Discord iOS',
-  device: 'Discord iOS',
-  os: 'iOS'
-};
 
 // Initialize Discord Client with required Gateway Intents
 const client = new Client({

@@ -46,6 +46,15 @@ module.exports = {
   WELCOME_ENABLED: process.env.WELCOME_ENABLED !== 'false',
   WELCOME_CHANNEL_ID: process.env.WELCOME_CHANNEL_ID || '1243966099876479137',
 
+  // Review Auto-React Settings
+  REVIEW_CHANNEL_ID: process.env.REVIEW_CHANNEL_ID || '1243966300628320336',
+  REVIEW_HEART_EMOJI: process.env.REVIEW_HEART_EMOJI || '❤️',
+
+  // Ticket System Settings
+  TICKET_PANEL_CHANNEL_ID: process.env.TICKET_PANEL_CHANNEL_ID || '1243966146558820412',
+  TICKET_CATEGORY_ID: process.env.TICKET_CATEGORY_ID || '',
+  TICKET_LOG_CHANNEL_ID: process.env.TICKET_LOG_CHANNEL_ID || '',
+
   // Bot Identity & Branding (Owned & Developed by raeno)
   DEVELOPER_NAME: 'raeno',
   BOT_LOGO_URL: process.env.BOT_LOGO_URL || 'https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp',
