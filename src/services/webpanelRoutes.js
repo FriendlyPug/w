@@ -4,6 +4,7 @@ const config = require('../../config');
 const { isOwner, hasSupportRole } = require('../utils/permissions');
 const komerzaClient = require('../api/komerzaClient');
 const storageService = require('./storageService');
+const supabaseVault = require('./supabaseVault');
 const uptimeService = require('./uptimeService');
 const stockService = require('./stockService');
 const userStatusService = require('./userStatusService');
@@ -12,8 +13,10 @@ const { EmbedBuilder, ActivityType } = require('discord.js');
 
 // In-memory active webpanel sessions (token -> session)
 const sessions = new Map();
+// Single-use OAuth2 CSRF states (state -> expiresAt)
+const oauthStates = new Map();
 
-// Clean expired sessions periodically (every 1 hour)
+// Clean expired sessions and OAuth states periodically (every 10 min)
 setInterval(() => {
   const now = Date.now();
   for (const [token, session] of sessions.entries()) {
@@ -21,7 +24,24 @@ setInterval(() => {
       sessions.delete(token);
     }
   }
-}, 3600000).unref();
+  for (const [st, exp] of oauthStates.entries()) {
+    if (exp < now) oauthStates.delete(st);
+  }
+}, 600000).unref();
+
+/**
+ * Helper to check if a user has Manage Guild (0x20) or Administrator (0x8) permissions from Discord OAuth2 guilds payload
+ */
+function hasManageGuildPerm(guildObj) {
+  if (!guildObj) return false;
+  if (guildObj.owner) return true;
+  try {
+    const perms = BigInt(guildObj.permissions || '0');
+    return (perms & 0x8n) === 0x8n || (perms & 0x20n) === 0x20n;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Creates Express Router for Web Panel APIs and Discord OAuth2
@@ -30,7 +50,14 @@ setInterval(() => {
 function createWebpanelRouter(discordClient) {
   const router = express.Router();
 
-  // Helper to extract session from Authorization header, Cookie, or query param
+  // Helper to parse cookies cleanly
+  function parseCookie(req, name) {
+    if (!req.headers.cookie) return null;
+    const match = req.headers.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  // Helper to extract session from httpOnly Cookie or Authorization header ONLY (no query param tokens!)
   function getSession(req) {
     let token = null;
 
@@ -39,13 +66,8 @@ function createWebpanelRouter(discordClient) {
       token = authHeader.substring(7).trim();
     }
 
-    if (!token && req.headers.cookie) {
-      const match = req.headers.cookie.match(/komerza_session=([^;]+)/);
-      if (match) token = decodeURIComponent(match[1]);
-    }
-
-    if (!token && req.query.token) {
-      token = req.query.token;
+    if (!token) {
+      token = parseCookie(req, 'komerza_session');
     }
 
     if (!token) return null;
@@ -61,11 +83,36 @@ function createWebpanelRouter(discordClient) {
     return session;
   }
 
-  // Middleware: Require authentication (Owner or Support)
+  // Check if session can access/manage a given guildId store
+  function canAccessGuildStore(session, guildId) {
+    if (!session) return false;
+    if (session.user.role === 'owner') return true;
+    // Flagship default store is accessible to owner & support staff
+    if (!guildId || guildId === 'default') {
+      return session.user.role === 'support';
+    }
+    const manageable = session.user.manageableGuildIds || [];
+    return manageable.includes(String(guildId));
+  }
+
+  // Middleware: Require authenticated Discord OAuth2 session
   function requireAuth(req, res, next) {
     const session = getSession(req);
     if (!session) {
-      return res.status(401).json({ error: 'Unauthorized. Please login with Discord.', code: 'UNAUTHORIZED' });
+      return res.status(401).json({ error: 'Unauthorized. Please sign in using Discord OAuth2.', code: 'UNAUTHORIZED' });
+    }
+    req.session = session;
+    next();
+  }
+
+  // Middleware: Require Owner or Support (for bot-wide controls & flagship ops)
+  function requireStaff(req, res, next) {
+    const session = getSession(req);
+    if (!session) {
+      return res.status(401).json({ error: 'Unauthorized. Please sign in using Discord OAuth2.', code: 'UNAUTHORIZED' });
+    }
+    if (session.user.role !== 'owner' && session.user.role !== 'support') {
+      return res.status(403).json({ error: 'Forbidden. Bot Owner or Support Staff access required.', code: 'FORBIDDEN_STAFF_REQUIRED' });
     }
     req.session = session;
     next();
@@ -75,7 +122,7 @@ function createWebpanelRouter(discordClient) {
   function requireOwner(req, res, next) {
     const session = getSession(req);
     if (!session) {
-      return res.status(401).json({ error: 'Unauthorized. Please login with Discord.', code: 'UNAUTHORIZED' });
+      return res.status(401).json({ error: 'Unauthorized. Please sign in using Discord OAuth2.', code: 'UNAUTHORIZED' });
     }
     if (session.user.role !== 'owner') {
       return res.status(403).json({ error: 'Forbidden. Owner permissions required for this action.', code: 'FORBIDDEN_OWNER_REQUIRED' });
@@ -85,7 +132,7 @@ function createWebpanelRouter(discordClient) {
   }
 
   // -------------------------------------------------------------
-  // AUTHENTICATION ROUTES (Discord OAuth2 & Role Checks)
+  // AUTHENTICATION ROUTES (Strict Discord OAuth2 ONLY + CSRF state)
   // -------------------------------------------------------------
 
   /**
@@ -95,18 +142,19 @@ function createWebpanelRouter(discordClient) {
   router.get('/auth/config', (req, res) => {
     const callbackUrl = `${config.PANEL_URL.replace(/\/$/, '')}/api/auth/callback`;
     const hasSecret = Boolean(config.CLIENT_SECRET && config.CLIENT_SECRET.trim().length > 5);
-    const discordLoginUrl = config.CLIENT_ID
-      ? `https://discord.com/oauth2/authorize?client_id=${config.CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(callbackUrl)}&scope=identify%20guilds`
+    const botInviteUrl = config.CLIENT_ID
+      ? `https://discord.com/oauth2/authorize?client_id=${config.CLIENT_ID}&permissions=271707216&scope=bot%20applications.commands`
       : null;
 
     res.json({
+      appName: config.APP_NAME || 'KEYVAULT',
       clientId: config.CLIENT_ID || null,
       panelUrl: config.PANEL_URL,
       callbackUrl,
       hasSecret,
-      discordLoginUrl,
-      ownerId: config.OWNER_ID,
-      supportRoleId: config.SUPPORT_ROLE_ID,
+      oauthOnly: true,
+      botInviteUrl,
+      supabaseConfigured: supabaseVault.isConfigured(),
       storeName: 'elirakeys.xyz',
       developer: config.DEVELOPER_NAME || 'raeno'
     });
@@ -114,25 +162,42 @@ function createWebpanelRouter(discordClient) {
 
   /**
    * GET /api/auth/login
-   * Redirects user to Discord's OAuth2 authorization screen
+   * Redirects user to Discord's OAuth2 authorization screen with CSRF state
    */
   router.get('/auth/login', (req, res) => {
     const callbackUrl = `${config.PANEL_URL.replace(/\/$/, '')}/api/auth/callback`;
 
     if (!config.CLIENT_ID) {
-      return res.status(500).send('Discord CLIENT_ID is not configured in .env');
+      return res.redirect('/login.html?error=missing_client_id');
+    }
+    if (!config.CLIENT_SECRET) {
+      return res.redirect('/login.html?error=no_client_secret');
     }
 
-    const discordUrl = `https://discord.com/oauth2/authorize?client_id=${config.CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(callbackUrl)}&scope=identify%20guilds`;
+    const stateToken = crypto.randomBytes(24).toString('hex');
+    oauthStates.set(stateToken, Date.now() + 10 * 60 * 1000);
+
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || config.PANEL_URL.startsWith('https://');
+    res.cookie('komerza_oauth_state', stateToken, {
+      maxAge: 10 * 60 * 1000,
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttps
+    });
+
+    const discordUrl =
+      `https://discord.com/oauth2/authorize?client_id=${config.CLIENT_ID}` +
+      `&response_type=code&redirect_uri=${encodeURIComponent(callbackUrl)}` +
+      `&scope=identify%20guilds&state=${encodeURIComponent(stateToken)}`;
     res.redirect(discordUrl);
   });
 
   /**
    * GET /api/auth/callback
-   * Discord OAuth2 exchange + strict Owner/Support role gate
+   * Discord OAuth2 exchange with CSRF state check & multi-tenant guild discovery
    */
   router.get('/auth/callback', async (req, res) => {
-    const { code, error } = req.query;
+    const { code, error, state } = req.query;
 
     if (error) {
       return res.redirect(`/login.html?error=${encodeURIComponent(error)}`);
@@ -145,6 +210,16 @@ function createWebpanelRouter(discordClient) {
     if (!config.CLIENT_SECRET) {
       return res.redirect('/login.html?error=no_client_secret');
     }
+
+    // Verify CSRF state token
+    const cookieState = parseCookie(req, 'komerza_oauth_state');
+    const validState = state && cookieState && state === cookieState && oauthStates.has(String(state));
+    if (!validState) {
+      logEvent('auth', 'oauth_csrf_blocked', 'Blocked OAuth2 callback with invalid or missing CSRF state');
+      return res.redirect('/login.html?error=invalid_state&details=Session+verification+expired.+Please+try+signing+in+again.');
+    }
+    oauthStates.delete(String(state));
+    res.clearCookie('komerza_oauth_state');
 
     const callbackUrl = `${config.PANEL_URL.replace(/\/$/, '')}/api/auth/callback`;
 
@@ -171,12 +246,15 @@ function createWebpanelRouter(discordClient) {
         return res.redirect(`/login.html?error=token_exchange_failed&details=${encodeURIComponent(tokenData.error_description || tokenData.error || 'Unknown error')}`);
       }
 
-      // 2. Fetch authenticated user profile from Discord
-      const userResponse = await fetch('https://discord.com/api/v10/users/@me', {
-        headers: {
-          Authorization: `Bearer ${tokenData.access_token}`
-        }
-      });
+      // 2. Fetch authenticated user profile AND their Discord guilds from OAuth2
+      const [userResponse, guildsResponse] = await Promise.all([
+        fetch('https://discord.com/api/v10/users/@me', {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` }
+        }),
+        fetch('https://discord.com/api/v10/users/@me/guilds', {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` }
+        })
+      ]);
 
       if (!userResponse.ok) {
         return res.redirect('/login.html?error=failed_to_fetch_user');
@@ -184,47 +262,51 @@ function createWebpanelRouter(discordClient) {
 
       const discordUser = await userResponse.json();
       const userId = discordUser.id;
+      const oauthGuilds = guildsResponse.ok ? await guildsResponse.json() : [];
 
-      // 3. Strict Permission Verification: Only allow Owner and Support!
-      let isOwnerUser = false;
+      const manageableGuilds = Array.isArray(oauthGuilds)
+        ? oauthGuilds
+            .filter(hasManageGuildPerm)
+            .map(g => ({
+              id: g.id,
+              name: g.name,
+              iconUrl: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128` : null,
+              owner: Boolean(g.owner),
+              botPresent: discordClient.guilds.cache.has(g.id)
+            }))
+        : [];
+      const manageableGuildIds = manageableGuilds.map(g => g.id);
+
+      // 3. Role Determination (Owner / Support / Multi-Tenant Store Host)
+      let isOwnerUser = userId === config.OWNER_ID;
       let isSupportUser = false;
 
-      // Check if user is Bot Owner (configured OWNER_ID)
-      if (userId === config.OWNER_ID) {
-        isOwnerUser = true;
-      }
-
-      // Check guild ownership and Support role in connected Discord servers
       for (const guild of discordClient.guilds.cache.values()) {
-        if (guild.ownerId === userId) {
+        if (guild.id === config.GUILD_ID && guild.ownerId === userId) {
           isOwnerUser = true;
         }
-
         try {
           const member = await guild.members.fetch(userId).catch(() => null);
           if (member && hasSupportRole(member)) {
             isSupportUser = true;
           }
-        } catch (mErr) {
-          // Member fetch error
-        }
+        } catch {}
       }
 
-      // Check if user is allowed
-      if (!isOwnerUser && !isSupportUser) {
-        logEvent('auth', 'access_denied', `Denied login attempt by ${discordUser.username} (${userId}): Not Owner and lacks Support Role`, {
+      // Allow Bot Owner, Support Staff, OR any Discord user who manages at least one server to host their own store
+      const isStoreHost = manageableGuilds.length > 0;
+      if (!isOwnerUser && !isSupportUser && !isStoreHost) {
+        logEvent('auth', 'access_denied', `Denied login attempt by ${discordUser.username} (${userId}): No manageable servers or staff role`, {
           userId,
           username: discordUser.username
         });
-
-        const encodedUser = encodeURIComponent(discordUser.username);
-        return res.redirect(`/login.html?error=access_denied&user=${encodedUser}&id=${userId}`);
+        return res.redirect(`/login.html?error=access_denied&user=${encodeURIComponent(discordUser.username)}&id=${userId}`);
       }
 
-      // 4. Create authorized session
+      // 4. Create authorized session (httpOnly cookie ONLY — never in URL)
       const sessionToken = crypto.randomBytes(32).toString('hex');
-      const role = isOwnerUser ? 'owner' : 'support';
-      const roleLabel = isOwnerUser ? 'Bot Owner' : 'Support Staff';
+      const role = isOwnerUser ? 'owner' : (isSupportUser ? 'support' : 'host');
+      const roleLabel = isOwnerUser ? 'Bot Owner' : (isSupportUser ? 'Support Staff' : 'Store Host');
 
       const avatarUrl = discordUser.avatar
         ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png?size=128`
@@ -239,7 +321,9 @@ function createWebpanelRouter(discordClient) {
           avatar: discordUser.avatar,
           avatarUrl,
           role,
-          roleLabel
+          roleLabel,
+          manageableGuilds,
+          manageableGuildIds
         },
         createdAt: Date.now(),
         expiresAt: Date.now() + 24 * 60 * 60 * 1000 // 24 hours
@@ -247,19 +331,20 @@ function createWebpanelRouter(discordClient) {
 
       sessions.set(sessionToken, sessionObj);
 
-      logEvent('auth', 'login_success', `User ${discordUser.username} (${roleLabel}) successfully signed in`, {
+      logEvent('auth', 'login_success', `User ${discordUser.username} (${roleLabel}) signed in via Discord OAuth2`, {
         userId,
         role
       });
 
-      // Set cookie and redirect to dashboard with token in URL
+      const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || config.PANEL_URL.startsWith('https://');
       res.cookie('komerza_session', sessionToken, {
         maxAge: 24 * 60 * 60 * 1000,
-        httpOnly: false,
-        sameSite: 'lax'
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isHttps
       });
 
-      return res.redirect(`/?token=${sessionToken}`);
+      return res.redirect('/');
     } catch (err) {
       console.error('[Webpanel Auth] Error during callback processing:', err);
       return res.redirect(`/login.html?error=auth_exception&details=${encodeURIComponent(err.message)}`);
@@ -267,121 +352,27 @@ function createWebpanelRouter(discordClient) {
   });
 
   /**
-   * POST /api/auth/quick-login
-   * Developer / Owner emergency or instant test login.
-   * Checks if provided ID matches Bot Owner ID or configured passkey.
-   */
-  router.post('/auth/quick-login', async (req, res) => {
-    const { passkey, userId } = req.body || {};
-
-    const targetId = (userId || '').trim();
-    const targetKey = (passkey || '').trim();
-
-    const isMatchOwnerId = targetId === config.OWNER_ID || targetKey === config.OWNER_ID;
-    const isMatchDevKey = config.DEV_LOGIN_KEY && targetKey === config.DEV_LOGIN_KEY;
-
-    if (!isMatchOwnerId && !isMatchDevKey) {
-      // Check if targetId belongs to a support member
-      let isSupportMember = false;
-      let targetUserObj = null;
-
-      if (targetId && /^\d{17,20}$/.test(targetId)) {
-        for (const guild of discordClient.guilds.cache.values()) {
-          try {
-            const member = await guild.members.fetch(targetId).catch(() => null);
-            if (member && hasSupportRole(member)) {
-              isSupportMember = true;
-              targetUserObj = member.user;
-              break;
-            }
-          } catch {}
-        }
-      }
-
-      if (!isSupportMember) {
-        logEvent('auth', 'quick_login_denied', `Failed quick login attempt for ID: ${targetId || 'N/A'}`);
-        return res.status(403).json({
-          success: false,
-          error: 'Access Denied: The specified ID does not match the Bot Owner ID or Support Role credentials.'
-        });
-      }
-
-      // Authenticate as Support
-      const sessionToken = crypto.randomBytes(32).toString('hex');
-      const sessionObj = {
-        token: sessionToken,
-        user: {
-          id: targetUserObj.id,
-          username: targetUserObj.username,
-          globalName: targetUserObj.globalName || targetUserObj.username,
-          avatar: targetUserObj.avatar,
-          avatarUrl: targetUserObj.displayAvatarURL ? targetUserObj.displayAvatarURL({ size: 128 }) : '',
-          role: 'support',
-          roleLabel: 'Support Staff'
-        },
-        createdAt: Date.now(),
-        expiresAt: Date.now() + 24 * 60 * 60 * 1000
-      };
-
-      sessions.set(sessionToken, sessionObj);
-      logEvent('auth', 'quick_login_success', `Support Staff ${targetUserObj.username} signed in via staff key`);
-
-      return res.json({
-        success: true,
-        token: sessionToken,
-        user: sessionObj.user
-      });
-    }
-
-    // Authenticate as Owner
-    let ownerUser = null;
-    try {
-      ownerUser = await discordClient.users.fetch(config.OWNER_ID).catch(() => null);
-    } catch {}
-
-    const sessionToken = crypto.randomBytes(32).toString('hex');
-    const sessionObj = {
-      token: sessionToken,
-      user: {
-        id: config.OWNER_ID,
-        username: ownerUser ? ownerUser.username : (config.DEVELOPER_NAME || 'Owner'),
-        globalName: ownerUser ? (ownerUser.globalName || ownerUser.username) : 'Bot Owner',
-        avatar: ownerUser?.avatar || null,
-        avatarUrl: ownerUser?.displayAvatarURL ? ownerUser.displayAvatarURL({ size: 128 }) : 'https://cdn.discordapp.com/embed/avatars/0.png',
-        role: 'owner',
-        roleLabel: 'Bot Owner (Root)'
-      },
-      createdAt: Date.now(),
-      expiresAt: Date.now() + 24 * 60 * 60 * 1000
-    };
-
-    sessions.set(sessionToken, sessionObj);
-
-    logEvent('auth', 'quick_login_success', `Bot Owner (${sessionObj.user.username}) authenticated via Root Key`);
-
-    return res.json({
-      success: true,
-      token: sessionToken,
-      user: sessionObj.user
-    });
-  });
-
-  /**
    * GET /api/auth/me
-   * Returns current authenticated user and role details
+   * Returns current authenticated user, role details, and manageable guilds
    */
   router.get('/auth/me', requireAuth, (req, res) => {
+    const role = req.session.user.role;
+    const isOwnerUser = role === 'owner';
+    const isStaffUser = isOwnerUser || role === 'support';
+
     res.json({
       authenticated: true,
       user: req.session.user,
       permissions: {
-        isOwner: req.session.user.role === 'owner',
-        isSupport: true,
+        isOwner: isOwnerUser,
+        isSupport: isStaffUser,
+        isHost: role === 'host',
         canDeliver: true,
-        canRefund: req.session.user.role === 'owner',
-        canAssignRoles: req.session.user.role === 'owner',
-        canSyncCommands: true,
-        canSendEmbeds: true
+        canRefund: isOwnerUser || role === 'host',
+        canAssignRoles: isOwnerUser,
+        canSyncCommands: isStaffUser,
+        canSendEmbeds: isStaffUser,
+        canManageVault: true
       }
     });
   });
@@ -397,6 +388,31 @@ function createWebpanelRouter(discordClient) {
     }
     res.clearCookie('komerza_session');
     res.json({ success: true, message: 'Logged out successfully' });
+  });
+
+  /**
+   * GET /api/discord/manageable-guilds
+   * Returns Discord servers the logged-in user can host a Komerza store on
+   */
+  router.get('/discord/manageable-guilds', requireAuth, (req, res) => {
+    const userGuilds = req.session.user.manageableGuilds || [];
+    const hydrated = userGuilds.map(g => {
+      const botPresent = discordClient.guilds.cache.has(g.id);
+      const savedStore = storageService.getGuildStore(g.id);
+      return {
+        ...g,
+        botPresent,
+        hasCustomStore: Boolean(savedStore?.isCustom),
+        storeName: savedStore?.isCustom ? savedStore.storeName : null,
+        webhookUrl: `${config.PANEL_URL.replace(/\/$/, '')}/webhook/${g.id}`
+      };
+    });
+    res.json({
+      guilds: hydrated,
+      botInviteUrl: config.CLIENT_ID
+        ? `https://discord.com/oauth2/authorize?client_id=${config.CLIENT_ID}&permissions=271707216&scope=bot%20applications.commands`
+        : null
+    });
   });
 
   // -------------------------------------------------------------
@@ -831,24 +847,31 @@ function createWebpanelRouter(discordClient) {
 
   /**
    * GET /api/stores
-   * Lists all connected stores (Elira Flagship default + any server custom stores)
+   * Lists stores accessible to the logged-in user (Multi-tenant isolation)
    */
   router.get('/stores', requireAuth, (req, res) => {
-    const defaultStore = {
-      id: 'default',
-      guildId: null,
-      name: 'elirakeys.xyz (Flagship Default)',
-      storeName: 'elirakeys.xyz',
-      storeId: config.KOMERZA_STORE_ID,
-      storeUrl: config.KOMERZA_STORE_URL || 'https://elirakeys.xyz',
-      isDefault: true
-    };
+    const result = [];
+    const role = req.session.user.role;
+    const isStaff = role === 'owner' || role === 'support';
+
+    if (isStaff) {
+      result.push({
+        id: 'default',
+        guildId: null,
+        name: 'elirakeys.xyz (Flagship Default)',
+        storeName: 'elirakeys.xyz',
+        storeId: config.KOMERZA_STORE_ID,
+        storeUrl: config.KOMERZA_STORE_URL || 'https://elirakeys.xyz',
+        isDefault: true
+      });
+    }
 
     const guildStores = storageService.getAllGuildStores();
-    const formattedGuildStores = guildStores.map(gs => {
+    for (const gs of guildStores) {
+      if (!canAccessGuildStore(req.session, gs.guildId)) continue;
       const guild = discordClient.guilds.cache.get(gs.guildId);
       const guildName = guild ? guild.name : `Server ${gs.guildId}`;
-      return {
+      result.push({
         id: gs.guildId,
         guildId: gs.guildId,
         name: `${guildName} (${gs.storeName || 'Custom Store'})`,
@@ -857,32 +880,47 @@ function createWebpanelRouter(discordClient) {
         storeUrl: gs.storeUrl || 'https://elirakeys.xyz',
         customerRoleId: gs.customerRoleId,
         supportRoleId: gs.supportRoleId,
+        webhookUrl: `${config.PANEL_URL.replace(/\/$/, '')}/webhook/${gs.guildId}`,
         isDefault: false
-      };
-    });
+      });
+    }
 
-    res.json([defaultStore, ...formattedGuildStores]);
+    res.json(result);
   });
 
   /**
    * GET /api/store/config
-   * Get store settings for a specific guild
+   * Get store settings for a specific guild (tenant-isolated, redacts secrets)
    */
   router.get('/store/config', requireAuth, (req, res) => {
     const guildId = req.query.guildId;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden. You do not manage this Discord server.' });
+    }
     const store = storageService.getGuildStore(guildId);
-    res.json(store);
+    res.json({
+      ...store,
+      apiKey: store.apiKey ? '••••••••' : '',
+      webhookSecret: store.webhookSecret ? '••••••••' : '',
+      hasApiKey: Boolean(store.apiKey),
+      hasWebhookSecret: Boolean(store.webhookSecret),
+      webhookUrl: guildId ? `${config.PANEL_URL.replace(/\/$/, '')}/webhook/${guildId}` : `${config.PANEL_URL.replace(/\/$/, '')}/webhook`
+    });
   });
 
   /**
    * POST /api/store/config
-   * Save/update store settings for a specific guild
+   * Save/update store settings for a specific guild & register in Supabase Vault
    */
-  router.post('/store/config', requireAuth, (req, res) => {
+  router.post('/store/config', requireAuth, async (req, res) => {
     const { guildId, storeId, apiKey, storeUrl, storeName, customerRoleId, supportRoleId, webhookSecret } = req.body || {};
 
     if (!guildId) {
       return res.status(400).json({ error: 'guildId is required to configure a server store.' });
+    }
+
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden. You can only configure stores for Discord servers you manage.' });
     }
 
     if (!storeId || storeId.trim().length === 0) {
@@ -903,13 +941,27 @@ function createWebpanelRouter(discordClient) {
       return res.status(500).json({ error: 'Failed to save store configuration.' });
     }
 
+    // Mirror store metadata into Supabase Vault
+    supabaseVault.upsertStore({
+      guildId,
+      storeId: storeId.trim(),
+      storeName: (storeName || '').trim() || 'Komerza Store',
+      storeUrl: (storeUrl || '').trim(),
+      ownerDiscordId: req.session.user.id
+    }).catch(() => {});
+
     logEvent('bot', 'store_configured', `Configured store ${storeName || storeId} for server ${guildId} by ${req.session.user.username}`);
 
     const updated = storageService.getGuildStore(guildId);
     res.json({
       success: true,
       message: `Store ${updated.storeName} configured successfully!`,
-      store: updated
+      webhookUrl: `${config.PANEL_URL.replace(/\/$/, '')}/webhook/${guildId}`,
+      store: {
+        ...updated,
+        apiKey: updated.apiKey ? '••••••••' : '',
+        webhookSecret: updated.webhookSecret ? '••••••••' : ''
+      }
     });
   });
 
@@ -922,13 +974,16 @@ function createWebpanelRouter(discordClient) {
     if (!guildId) {
       return res.status(400).json({ error: 'guildId is required.' });
     }
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden. You can only reset stores for Discord servers you manage.' });
+    }
 
     storageService.deleteGuildStore(guildId);
-    logEvent('bot', 'store_reset', `Reset store for server ${guildId} to default Elira store by ${req.session.user.username}`);
+    logEvent('bot', 'store_reset', `Reset store for server ${guildId} by ${req.session.user.username}`);
 
     res.json({
       success: true,
-      message: 'Store configuration reset to default elirakeys.xyz flagship store.'
+      message: 'Store configuration removed.'
     });
   });
 
@@ -1289,6 +1344,176 @@ function createWebpanelRouter(discordClient) {
         latencyMs: Date.now() - start,
         error: err.message
       });
+    }
+  });
+
+  // -------------------------------------------------------------
+  // SUPABASE LICENSE KEY VAULT (DISASTER RECOVERY BACKUP)
+  // -------------------------------------------------------------
+
+  /**
+   * GET /api/vault/status
+   */
+  router.get('/vault/status', requireAuth, async (req, res) => {
+    const guildId = req.query.guildId || null;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden. You do not have access to this store vault.' });
+    }
+    const store = storageService.getGuildStore(guildId);
+    const status = await supabaseVault.getStatus(store?.storeId || null);
+    res.json(status);
+  });
+
+  /**
+   * GET /api/vault/keys
+   */
+  router.get('/vault/keys', requireAuth, async (req, res) => {
+    const guildId = req.query.guildId || null;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden. You do not have access to this store vault.' });
+    }
+    if (!supabaseVault.isConfigured()) {
+      return res.json({ success: false, configured: false, keys: [], total: 0, error: 'Supabase is not configured in .env yet.' });
+    }
+
+    const store = storageService.getGuildStore(guildId);
+    try {
+      const result = await supabaseVault.listKeys({
+        storeId: store?.storeId || undefined,
+        status: req.query.status || 'all',
+        search: req.query.q || '',
+        product: req.query.product || '',
+        limit: parseInt(req.query.limit || '100', 10),
+        offset: parseInt(req.query.offset || '0', 10)
+      });
+      res.json({ success: true, configured: true, ...result });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message, keys: [], total: 0 });
+    }
+  });
+
+  /**
+   * POST /api/vault/keys
+   * Add single or bulk license keys (newline-separated) into Supabase Vault
+   */
+  router.post('/vault/keys', requireAuth, async (req, res) => {
+    const { guildId, productName, variantName, keys, keyValue, status, notes } = req.body || {};
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden. You do not have access to this store vault.' });
+    }
+
+    const store = storageService.getGuildStore(guildId);
+    const rawList = [];
+    if (keyValue) rawList.push(String(keyValue));
+    if (Array.isArray(keys)) rawList.push(...keys.map(String));
+    else if (typeof keys === 'string') {
+      rawList.push(...keys.split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+    }
+
+    if (rawList.length === 0) {
+      return res.status(400).json({ error: 'Provide at least one license key.' });
+    }
+
+    try {
+      const entries = rawList.map(k => ({
+        guildId: guildId || 'default',
+        storeId: store?.storeId || 'default',
+        productName: (productName || 'General License').trim(),
+        variantName: (variantName || '').trim(),
+        keyValue: k,
+        status: status || 'available',
+        source: rawList.length > 1 ? 'bulk_import' : 'manual',
+        notes: (notes || '').trim()
+      }));
+
+      const result = await supabaseVault.addKeys(entries);
+      logEvent('vault', 'keys_added', `Added ${result.inserted} key(s) to Supabase Vault for ${store.storeName} by ${req.session.user.username}`);
+      res.json({ success: true, ...result });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  /**
+   * PATCH /api/vault/keys/:id
+   */
+  router.patch('/vault/keys/:id', requireAuth, async (req, res) => {
+    const guildId = req.body?.guildId || req.query.guildId || null;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden.' });
+    }
+    const store = storageService.getGuildStore(guildId);
+    try {
+      const updated = await supabaseVault.updateKey(req.params.id, req.body || {}, store?.storeId || null);
+      res.json({ success: true, key: updated });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  /**
+   * DELETE /api/vault/keys/:id
+   */
+  router.delete('/vault/keys/:id', requireAuth, async (req, res) => {
+    const guildId = req.body?.guildId || req.query.guildId || null;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden.' });
+    }
+    const store = storageService.getGuildStore(guildId);
+    try {
+      await supabaseVault.deleteKey(req.params.id, store?.storeId || null);
+      logEvent('vault', 'key_deleted', `Deleted key ${req.params.id} from Supabase Vault by ${req.session.user.username}`);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  /**
+   * POST /api/vault/sync
+   * Pull all orders & delivered license keys from Komerza API and save to Supabase Vault
+   */
+  router.post('/vault/sync', requireAuth, async (req, res) => {
+    const guildId = req.body?.guildId || req.query.guildId || null;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden.' });
+    }
+    const store = storageService.getGuildStore(guildId);
+    try {
+      const result = await supabaseVault.syncStoreFromKomerza({
+        guildId: guildId || 'default',
+        storeId: store.storeId,
+        apiKey: store.apiKey,
+        storeName: store.storeName,
+        storeUrl: store.storeUrl
+      });
+      logEvent('vault', 'komerza_sync', `Synced ${result.ordersSynced} orders & ${result.keysAdded} new keys to Supabase Vault for ${store.storeName}`);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  /**
+   * GET /api/vault/export?format=json|csv
+   */
+  router.get('/vault/export', requireAuth, async (req, res) => {
+    const guildId = req.query.guildId || null;
+    if (!canAccessGuildStore(req.session, guildId)) {
+      return res.status(403).json({ error: 'Forbidden.' });
+    }
+    const format = req.query.format === 'csv' ? 'csv' : 'json';
+    const store = storageService.getGuildStore(guildId);
+    try {
+      const exported = await supabaseVault.exportKeys({
+        storeId: store?.storeId || undefined,
+        format
+      });
+      res.setHeader('Content-Type', exported.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+      res.send(exported.body);
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
     }
   });
 

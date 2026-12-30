@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const musicService = require('../../services/musicService');
 const { createBaseEmbed, createSuccessEmbed, createErrorEmbed } = require('../../utils/embeds');
-const config = require('../../config');
+const config = require('../../../config');
 
 async function handlePlayRequest(interaction, query) {
   const voiceChannel = interaction.member?.voice?.channel;

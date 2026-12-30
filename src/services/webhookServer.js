@@ -3,7 +3,9 @@ const crypto = require('crypto');
 const path = require('path');
 const config = require('../../config');
 const { createWebhookEmbed } = require('../utils/embeds');
-const { hasProcessedMessage, markMessageProcessed } = require('./storageService');
+const storageService = require('./storageService');
+const { hasProcessedMessage, markMessageProcessed } = storageService;
+const supabaseVault = require('./supabaseVault');
 const uptimeService = require('./uptimeService');
 const stockService = require('./stockService');
 const userStatusService = require('./userStatusService');
@@ -235,7 +237,26 @@ async function handleWebhookEvent(discordClient, event, data, explicitGuildId = 
     }
   }
 
-  // 3. Live Stock Monitor: Update all active live stock displays immediately
+  // 3. Disaster Recovery: Auto-backup order & delivered license keys into Supabase Vault
+  if (supabaseVault.isConfigured() && data) {
+    try {
+      supabaseVault.backupOrder(data, {
+        guildId: guildStore?.guildId || 'default',
+        storeId: guildStore?.storeId || config.KOMERZA_STORE_ID || 'default',
+        source: 'webhook'
+      }).then(res => {
+        if (res.keysAdded > 0) {
+          console.log(`[Supabase Vault] Backed up ${res.keysAdded} license key(s) from webhook event ${event}`);
+        }
+      }).catch(vaultErr => {
+        console.warn('[Supabase Vault] Webhook backup error:', vaultErr.message);
+      });
+    } catch (err) {
+      console.warn('[Supabase Vault] Failed to invoke webhook backup:', err.message);
+    }
+  }
+
+  // 4. Live Stock Monitor: Update all active live stock displays immediately
   try {
     stockService.updateAllLiveMessages(discordClient).catch(stockErr => {
       console.error('[Webhook] Error triggering live stock update:', stockErr.message);

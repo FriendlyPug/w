@@ -55,9 +55,15 @@ module.exports = {
   TICKET_CATEGORY_ID: process.env.TICKET_CATEGORY_ID || '',
   TICKET_LOG_CHANNEL_ID: process.env.TICKET_LOG_CHANNEL_ID || '',
 
-  // Bot Identity & Branding (Owned & Developed by raeno)
+  // Bot Identity & Branding
+  APP_NAME: process.env.APP_NAME || 'KEYVAULT',
   DEVELOPER_NAME: 'raeno',
   BOT_LOGO_URL: process.env.BOT_LOGO_URL || 'https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp',
+
+  // Supabase License Key Vault (Disaster Recovery Backup)
+  SUPABASE_URL: process.env.SUPABASE_URL || '',
+  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '',
+  SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || '',
 
   // Bot Aesthetics (The Last of Us Part II - Seattle Moss & Botanical Theme)
   EMBED_COLORS: {

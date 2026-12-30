@@ -3,181 +3,165 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Staff Login — Komerza Bot Web Panel</title>
+  <title>KEYVAULT — Retro Komerza Discord Store & License Vault</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="icon" type="image/webp" href="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp">
 </head>
 <body class="login-body">
-  <div class="ambient-glow glow-1"></div>
-  <div class="ambient-glow glow-2"></div>
-  <div class="ambient-glow glow-3"></div>
+  <main class="login-shell">
+    <!-- Left: Product Hero & Shareable Features -->
+    <section class="login-hero">
+      <div class="retro-window-bar">
+        <div class="window-dots"><span></span><span></span><span></span></div>
+        <span>KEYVAULT_OS // v2.0</span>
+      </div>
 
-  <main class="login-wrapper">
-    <div class="login-card glass-panel">
-      <!-- Header / Branding -->
+      <div>
+        <h1 class="hero-brand">KEYVAULT</h1>
+        <p class="hero-tagline">
+          Host your own <strong>Komerza</strong> Discord storefront, automate delivery roles & tickets, and back up every license key into <strong>Supabase</strong> — secured strictly by Discord OAuth2.
+        </p>
+      </div>
+
+      <div class="feature-grid">
+        <div class="feature-item">
+          <div class="feature-item-head">
+            <i data-lucide="database"></i>
+            <span>Supabase Vault</span>
+          </div>
+          <p>Auto-backup delivered keys & orders so your store survives any outage or shutdown.</p>
+        </div>
+        <div class="feature-item">
+          <div class="feature-item-head">
+            <i data-lucide="store"></i>
+            <span>Host Your Store</span>
+          </div>
+          <p>Connect any Discord server you manage with its own Komerza store & webhook URL.</p>
+        </div>
+        <div class="feature-item">
+          <div class="feature-item-head">
+            <i data-lucide="shield-check"></i>
+            <span>OAuth2 Only</span>
+          </div>
+          <p>No ID logins or bypass keys. Verified Discord OAuth2 authorization with CSRF protection.</p>
+        </div>
+        <div class="feature-item">
+          <div class="feature-item-head">
+            <i data-lucide="download"></i>
+            <span>Instant Export</span>
+          </div>
+          <p>Search, bulk import, and export your entire license key vault as JSON or CSV anytime.</p>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+        <a id="invite-bot-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary" style="display:none;">
+          <i data-lucide="bot"></i>
+          <span>Add Bot to Your Server</span>
+        </a>
+        <span class="security-tag"><i data-lucide="activity"></i> Multi-Tenant Ready</span>
+        <span class="security-tag"><i data-lucide="lock"></i> RLS Protected</span>
+      </div>
+    </section>
+
+    <!-- Right: OAuth2-Only Sign In Card -->
+    <section class="login-card glass-panel">
       <div class="login-brand">
         <div class="brand-logo-container">
-          <img src="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp" alt="Komerza Bot Logo" class="brand-logo" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+          <img src="https://ugc.komerza.com/storefronts/13c090ca-3dc6-4ac2-9bd7-23d87005e49c/fbbf1621-29b1-405a-8cd6-0264b71df20b.webp" alt="KEYVAULT Logo" class="brand-logo" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
           <span class="status-dot-pulse" title="System Online"></span>
         </div>
-        <h1 class="brand-title">Komerza Bot Web Panel</h1>
-        <p class="brand-subtitle">elirakeys.xyz Store Control Center &bull; by raeno</p>
+        <h2 class="brand-title">SIGN IN</h2>
+        <p class="brand-subtitle">Discord Authorization Required</p>
       </div>
 
-      <!-- Access Policy Notice -->
       <div class="access-policy-badge">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        </svg>
-        <span>Restricted Area: <strong>Bot Owner</strong> & <strong>Support Staff</strong> Only</span>
+        <i data-lucide="shield-alert"></i>
+        <span><strong>OAuth2 Enforced:</strong> ID / Passkey login is disabled.</span>
       </div>
 
-      <!-- Alert Banners (Dynamically populated from query params) -->
       <div id="alert-container" class="alert-container" style="display: none;"></div>
 
-      <!-- Primary Action: Login with Discord -->
-      <div class="login-actions">
+      <div style="display:flex; flex-direction:column; gap:14px;">
         <a id="discord-login-btn" href="/api/auth/login" class="btn btn-discord btn-lg">
-          <svg class="discord-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.893.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
-          </svg>
-          <span>Login with Discord</span>
+          <i data-lucide="key-round"></i>
+          <span>Authorize with Discord</span>
         </a>
-      </div>
 
-      <!-- Quick Staff / Owner Direct Verification -->
-      <div class="divider">
-        <span>OR QUICK ACCESS</span>
-      </div>
-
-      <div class="quick-access-box">
-        <p class="quick-desc">Direct login for Bot Owner (<code id="owner-id-preview">1210751095614476291</code>) or Support Staff:</p>
-        <form id="quick-login-form" class="quick-form">
-          <div class="input-group">
-            <input type="text" id="passkey-input" class="form-input" placeholder="Enter Discord User ID or Passkey..." required autocomplete="off">
-            <button type="submit" class="btn btn-secondary" id="quick-login-submit">
-              <span>Verify & Login</span>
-            </button>
+        <div class="oauth-note">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <i data-lucide="info"></i>
+            <strong>Who can sign in?</strong>
           </div>
-          <span class="field-hint">Checks against verified Owner ID and Discord guild Support role cache</span>
-        </form>
+          <span>&bull; <strong>Server Owners & Admins</strong> can connect & host their own Komerza store.</span>
+          <span>&bull; <strong>Flagship Owner & Support Staff</strong> manage the primary store & bot controls.</span>
+        </div>
       </div>
 
-      <!-- Footer Info -->
       <div class="login-footer">
         <div class="security-meta">
-          <span class="security-tag"><span class="lock-icon">🔒</span> OAuth2 Secured</span>
-          <span class="security-tag"><span class="shield-icon">🛡️</span> Role-Gated</span>
+          <span class="security-tag"><i data-lucide="lock"></i> HttpOnly Session</span>
+          <span class="security-tag"><i data-lucide="fingerprint"></i> CSRF State</span>
         </div>
-        <p class="copyright">&copy; 2026 elirakeys.xyz &bull; Powered by Komerza API</p>
+        <p class="copyright">&copy; 2026 KEYVAULT &bull; Powered by Komerza &amp; Supabase</p>
       </div>
-    </div>
+    </section>
   </main>
 
   <script>
-    // Parse URL query parameters to display alerts
+    if (window.lucide) lucide.createIcons();
+
     const urlParams = new URLSearchParams(window.location.search);
     const error = urlParams.get('error');
     const user = urlParams.get('user');
     const userId = urlParams.get('id');
     const details = urlParams.get('details');
-
     const alertContainer = document.getElementById('alert-container');
 
     if (error) {
-      alertContainer.style.display = 'block';
-
+      alertContainer.style.display = 'flex';
       if (error === 'access_denied') {
         alertContainer.className = 'alert-container alert-danger';
         alertContainer.innerHTML = `
-          <div class="alert-icon">🚫</div>
+          <i data-lucide="ban"></i>
           <div class="alert-content">
             <h4>Access Denied</h4>
-            <p>Signed in as <strong>${escapeHtml(user || 'Unknown User')}</strong> (<code>${escapeHtml(userId || '')}</code>).</p>
-            <p class="alert-small">Your account is neither the <strong>Bot Owner</strong> nor assigned the <strong>Support Role</strong> in the Discord server. Access to this webpanel is strictly prohibited.</p>
+            <p>Signed in as <strong>${escapeHtml(user || 'Unknown')}</strong> (<code>${escapeHtml(userId || '')}</code>). You must own or manage at least one Discord server (or hold the Support role) to access the panel.</p>
           </div>
         `;
-      } else if (error === 'no_client_secret') {
+      } else if (error === 'no_client_secret' || error === 'missing_client_id') {
         alertContainer.className = 'alert-container alert-warning';
         alertContainer.innerHTML = `
-          <div class="alert-icon">⚠️</div>
+          <i data-lucide="alert-triangle"></i>
           <div class="alert-content">
-            <h4>Discord CLIENT_SECRET Required</h4>
-            <p>Discord OAuth2 requires <code>CLIENT_SECRET</code> in your <code>.env</code> file. Add it to enable automatic Discord OAuth, or use the <strong>Quick Access</strong> login below with your Bot Owner ID.</p>
+            <h4>Discord OAuth2 Setup Needed</h4>
+            <p>Set <code>CLIENT_ID</code> and <code>CLIENT_SECRET</code> in your <code>.env</code> file to enable Discord authorization.</p>
           </div>
         `;
       } else {
         alertContainer.className = 'alert-container alert-danger';
         alertContainer.innerHTML = `
-          <div class="alert-icon">⚠️</div>
+          <i data-lucide="alert-circle"></i>
           <div class="alert-content">
-            <h4>Authentication Error</h4>
+            <h4>Authentication Failed</h4>
             <p>${escapeHtml(details || error)}</p>
           </div>
         `;
       }
+      if (window.lucide) lucide.createIcons();
     }
 
-    // Quick Login Submission
-    const quickForm = document.getElementById('quick-login-form');
-    quickForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const input = document.getElementById('passkey-input').value.trim();
-      const submitBtn = document.getElementById('quick-login-submit');
-
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = '<span>Verifying...</span>';
-
-      try {
-        const res = await fetch('/api/auth/quick-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: input, passkey: input })
-        });
-
-        const data = await res.json();
-
-        if (res.ok && data.success && data.token) {
-          localStorage.setItem('komerza_token', data.token);
-          window.location.href = `/?token=${data.token}`;
-        } else {
-          alertContainer.style.display = 'block';
-          alertContainer.className = 'alert-container alert-danger';
-          alertContainer.innerHTML = `
-            <div class="alert-icon">🚫</div>
-            <div class="alert-content">
-              <h4>Verification Failed</h4>
-              <p>${escapeHtml(data.error || 'Invalid credentials. Only Bot Owner or verified Support staff can access.')}</p>
-            </div>
-          `;
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = '<span>Verify & Login</span>';
-        }
-      } catch (err) {
-        alertContainer.style.display = 'block';
-        alertContainer.className = 'alert-container alert-danger';
-        alertContainer.innerHTML = `
-          <div class="alert-icon">⚠️</div>
-          <div class="alert-content">
-            <h4>Network Error</h4>
-            <p>${escapeHtml(err.message)}</p>
-          </div>
-        `;
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span>Verify & Login</span>';
-      }
-    });
-
-    // Fetch public auth config
     fetch('/api/auth/config')
       .then(res => res.json())
       .then(cfg => {
-        if (cfg.ownerId) {
-          const preview = document.getElementById('owner-id-preview');
-          if (preview) preview.textContent = cfg.ownerId;
+        if (cfg.botInviteUrl) {
+          const inviteBtn = document.getElementById('invite-bot-btn');
+          inviteBtn.href = cfg.botInviteUrl;
+          inviteBtn.style.display = 'inline-flex';
         }
       })
       .catch(() => {});
